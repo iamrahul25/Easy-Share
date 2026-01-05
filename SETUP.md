@@ -189,6 +189,7 @@ flutter build windows
 cd mobile_app
 flutter build apk  # For Android
 flutter build ios  # For iOS (requires Mac)
+
 ```
 
 
