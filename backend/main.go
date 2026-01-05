@@ -94,12 +94,36 @@ func main() {
 		fmt.Println(string(qrData))
 	}
 
-	log.Printf("Server starting on %s%s", localIP, PORT)
-	log.Fatal(http.ListenAndServe(PORT, server.router))
+	// Get all network IPs for diagnostics
+	allIPs := getAllNetworkIPs()
+	if len(allIPs) > 1 {
+		fmt.Println("\nAll Network Interfaces:")
+		for _, ipInfo := range allIPs {
+			fmt.Printf("  - %s (%s)\n", ipInfo["ip"], ipInfo["interface"])
+		}
+	}
+
+	// Bind to all interfaces (0.0.0.0) to allow connections from other devices
+	bindAddress := "0.0.0.0" + PORT
+	fmt.Printf("\nServer binding to: %s\n", bindAddress)
+	fmt.Printf("Accessible at: http://%s%s\n", localIP, PORT)
+	fmt.Println("\n=== Firewall Configuration ===")
+	fmt.Println("If devices cannot connect, check Windows Firewall:")
+	fmt.Println("1. Open: wf.msc")
+	fmt.Println("2. Create inbound rule for TCP port 8080")
+	fmt.Println("3. Ensure rule applies to 'Private' network profile")
+	fmt.Println("4. Set your WiFi network to 'Private' in Windows Settings")
+	fmt.Println("\n=== Diagnostic Endpoints ===")
+	fmt.Printf("  Health Check: http://%s%s/api/health\n", localIP, PORT)
+	fmt.Printf("  Diagnostics:  http://%s%s/api/diagnostics\n", localIP, PORT)
+	fmt.Println("\nServer starting...")
+	log.Fatal(http.ListenAndServe(bindAddress, server.router))
 }
 
 func (s *Server) setupRoutes() {
 	s.router.HandleFunc("/api/info", s.getConnectionInfo).Methods("GET")
+	s.router.HandleFunc("/api/health", s.healthCheck).Methods("GET")
+	s.router.HandleFunc("/api/diagnostics", s.diagnostics).Methods("GET")
 	s.router.HandleFunc("/api/files/list", s.listFiles).Methods("GET")
 	s.router.HandleFunc("/api/files/upload", s.uploadFile).Methods("POST")
 	s.router.HandleFunc("/api/files/download", s.downloadFile).Methods("GET")
@@ -131,6 +155,53 @@ func (s *Server) getConnectionInfo(w http.ResponseWriter, r *http.Request) {
 		DeviceID: generateDeviceID(),
 	}
 	json.NewEncoder(w).Encode(connInfo)
+}
+
+func (s *Server) healthCheck(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	response := map[string]interface{}{
+		"status":    "ok",
+		"server":    "running",
+		"timestamp": time.Now().Format(time.RFC3339),
+		"message":   "EasyShare backend server is running",
+	}
+	json.NewEncoder(w).Encode(response)
+}
+
+func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	localIP := getLocalIP()
+	allIPs := getAllNetworkIPs()
+	
+	diagnostics := map[string]interface{}{
+		"server": map[string]interface{}{
+			"status":     "running",
+			"bindAddress": "0.0.0.0" + PORT,
+			"port":       strings.TrimPrefix(PORT, ":"),
+		},
+		"network": map[string]interface{}{
+			"primaryIP":   localIP,
+			"allIPs":      allIPs,
+			"accessibleURL": fmt.Sprintf("http://%s%s", localIP, PORT),
+		},
+		"client": map[string]interface{}{
+			"remoteAddr": r.RemoteAddr,
+			"userAgent":  r.UserAgent(),
+		},
+		"firewall": map[string]interface{}{
+			"warning": "If you can see this from another device, firewall is configured correctly. If not, check Windows Firewall settings for port 8080.",
+			"instructions": []string{
+				"1. Open Windows Firewall (wf.msc)",
+				"2. Create inbound rule for TCP port 8080",
+				"3. Ensure rule applies to 'Private' network profile",
+				"4. Set network profile to 'Private' in Windows Settings",
+			},
+		},
+		"timestamp": time.Now().Format(time.RFC3339),
+	}
+	
+	json.NewEncoder(w).Encode(diagnostics)
 }
 
 func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
@@ -256,6 +327,48 @@ func getLocalIP() string {
 
 	localAddr := conn.LocalAddr().(*net.UDPAddr)
 	return localAddr.IP.String()
+}
+
+func getAllNetworkIPs() []map[string]string {
+	var ips []map[string]string
+	
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return ips
+	}
+	
+	for _, iface := range interfaces {
+		// Skip loopback and down interfaces
+		if iface.Flags&net.FlagLoopback != 0 || iface.Flags&net.FlagUp == 0 {
+			continue
+		}
+		
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		
+		for _, addr := range addrs {
+			var ip net.IP
+			switch v := addr.(type) {
+			case *net.IPNet:
+				ip = v.IP
+			case *net.IPAddr:
+				ip = v.IP
+			}
+			
+			// Only include IPv4 addresses
+			if ip != nil && ip.To4() != nil && !ip.IsLoopback() {
+				ips = append(ips, map[string]string{
+					"ip":        ip.String(),
+					"interface": iface.Name,
+					"type":      "IPv4",
+				})
+			}
+		}
+	}
+	
+	return ips
 }
 
 func getFilesInFolder(folderPath string) ([]FileInfo, error) {

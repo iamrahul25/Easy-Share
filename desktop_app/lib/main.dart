@@ -86,8 +86,19 @@ class _MainScreenState extends State<MainScreen> {
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         if (data is List && data.isNotEmpty) {
-          // Show device selection dialog
-          _showDeviceSelectionDialog(data);
+          // Filter out the local device (current server)
+          final otherDevices = data.where((device) {
+            return device['ip'] != serverIP;
+          }).toList();
+          
+          if (otherDevices.isEmpty) {
+            _showErrorDialog('No other devices found on the network.\n\nMake sure other devices are running EasyShare and connected to the same WiFi network.');
+          } else {
+            // Show device selection dialog
+            _showDeviceSelectionDialog(otherDevices);
+          }
+        } else {
+          _showErrorDialog('No devices found on the network.\n\nMake sure other devices are running EasyShare and connected to the same WiFi network.');
         }
       }
     } catch (e) {
@@ -367,83 +378,84 @@ class _MainScreenState extends State<MainScreen> {
             ),
             const SizedBox(height: 16),
             // Files List
-            Row(
-              children: [
-                Expanded(
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'PC Files',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 8),
-                          Text('Folder: $pcFolderPath'),
-                          const SizedBox(height: 8),
-                          Expanded(
-                            child: ListView.builder(
-                              shrinkWrap: true,
-                              itemCount: pcFiles.length,
-                              itemBuilder: (context, index) {
-                                final file = pcFiles[index];
-                                return ListTile(
-                                  leading: Icon(file.isDir ? Icons.folder : Icons.file),
-                                  title: Text(file.name),
-                                  subtitle: Text('${(file.size / 1024).toStringAsFixed(2)} KB'),
-                                );
-                              },
+            SizedBox(
+              height: 400,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'PC Files',
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 8),
+                            Text('Folder: $pcFolderPath'),
+                            const SizedBox(height: 8),
+                            Expanded(
+                              child: ListView.builder(
+                                itemCount: pcFiles.length,
+                                itemBuilder: (context, index) {
+                                  final file = pcFiles[index];
+                                  return ListTile(
+                                    leading: Icon(file.isDir ? Icons.folder : Icons.insert_drive_file),
+                                    title: Text(file.name),
+                                    subtitle: Text('${(file.size / 1024).toStringAsFixed(2)} KB'),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Phone Files',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text('Folder: EasyShareAndroid (on phone)'),
-                          const SizedBox(height: 8),
-                          Expanded(
-                            child: phoneFiles.isEmpty
-                                ? const Center(
-                                    child: Text(
-                                      'Phone files are managed on the phone.\nUse transfer buttons to sync files.',
-                                      textAlign: TextAlign.center,
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Phone Files',
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text('Folder: EasyShareAndroid (on phone)'),
+                            const SizedBox(height: 8),
+                            Expanded(
+                              child: phoneFiles.isEmpty
+                                  ? const Center(
+                                      child: Text(
+                                        'Phone files are managed on the phone.\nUse transfer buttons to sync files.',
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    )
+                                  : ListView.builder(
+                                      itemCount: phoneFiles.length,
+                                      itemBuilder: (context, index) {
+                                        final file = phoneFiles[index];
+                                        return ListTile(
+                                          leading: Icon(file.isDir ? Icons.folder : Icons.insert_drive_file),
+                                          title: Text(file.name),
+                                          subtitle: Text('${(file.size / 1024).toStringAsFixed(2)} KB'),
+                                        );
+                                      },
                                     ),
-                                  )
-                                : ListView.builder(
-                                    shrinkWrap: true,
-                                    itemCount: phoneFiles.length,
-                                    itemBuilder: (context, index) {
-                                      final file = phoneFiles[index];
-                                      return ListTile(
-                                        leading: Icon(file.isDir ? Icons.folder : Icons.file),
-                                        title: Text(file.name),
-                                        subtitle: Text('${(file.size / 1024).toStringAsFixed(2)} KB'),
-                                      );
-                                    },
-                                  ),
-                          ),
-                        ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
